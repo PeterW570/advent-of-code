@@ -1,84 +1,56 @@
-use std::{
-    collections::{HashMap, HashSet},
-    fs,
-};
+use std::fs;
 
-const WAYPOINTS: &str = "roygbv";
+const WAYPOINTS: [char; 6] = ['r', 'o', 'y', 'g', 'b', 'v'];
+const N: usize = WAYPOINTS.len();
 
-fn advance(curr: char, target: char) -> usize {
-    if curr == target {
-        return WAYPOINTS.len();
-    }
-
-    let curr_idx = WAYPOINTS.find(curr).unwrap();
-    let target_idx = WAYPOINTS.find(target).unwrap();
-
-    if curr_idx < target_idx {
-        target_idx - curr_idx
-    } else {
-        WAYPOINTS.len() - curr_idx + target_idx
-    }
-}
-
-fn part1(input: &str) -> u64 {
-    let instructions = input.trim().chars();
-
-    let mut curr: char = 'r';
-    let mut dist: u64 = 0;
-    for target in instructions {
-        let advanced_dist = advance(curr, target) as u64;
-        dist += advanced_dist;
-        curr = target;
-    }
-
-    dist
-}
-
-fn part2(input: &str) -> u64 {
-    let mut instructions_remaining: Vec<(char, usize)> = input
+/// Parse input into waypoint indices (0..N).
+fn parse(input: &str) -> Vec<usize> {
+    input
         .trim()
         .chars()
-        .fold(HashMap::new(), |mut counts, n| {
-            *counts.entry(n).or_insert(0) += 1;
-            counts
+        .map(|c| {
+            WAYPOINTS
+                .iter()
+                .position(|&w| w == c)
+                .unwrap_or_else(|| panic!("unknown waypoint {c:?}"))
         })
+        .collect()
+}
+
+/// Steps to move forward from `curr` to `target`; a full lap if they're equal.
+fn advance(curr: usize, target: usize) -> usize {
+    (target + N - curr - 1) % N + 1
+}
+
+fn part1(input: &str) -> usize {
+    parse(input)
         .into_iter()
-        .collect();
+        .scan(0, |curr, target| {
+            let d = advance(*curr, target);
+            *curr = target;
+            Some(d)
+        })
+        .sum()
+}
 
-    let total_instructions: usize = instructions_remaining.iter().map(|(_, count)| count).sum();
-    let mut curr: char = 'r';
-    let mut dist: u64 = 0;
-    for _ in 0..total_instructions {
-        let available: HashSet<char> = instructions_remaining
-            .iter()
-            .filter(|&&(_, count)| count > 0)
-            .map(|&(key, _)| key)
-            .collect();
-
-        let mut best_idx = WAYPOINTS.find(curr).unwrap();
-        loop {
-            let target = WAYPOINTS.chars().nth(best_idx).unwrap();
-            if available.contains(&target) {
-                let advanced_dist = advance(curr, target) as u64;
-                dist += advanced_dist;
-                curr = target;
-                if let Some((_, count)) = instructions_remaining
-                    .iter_mut()
-                    .find(|(c, _)| *c == target)
-                {
-                    *count -= 1;
-                }
-                break;
-            }
-
-            if best_idx == 0 {
-                best_idx = WAYPOINTS.len() - 1;
-            } else {
-                best_idx -= 1;
-            }
-        }
+fn part2(input: &str) -> usize {
+    let mut remaining = [0usize; N];
+    for i in parse(input) {
+        remaining[i] += 1;
     }
 
+    let mut curr = 0;
+    let mut dist = 0;
+    while remaining.iter().any(|&c| c > 0) {
+        // Greedily take the available waypoint that is furthest away.
+        let target = (0..N)
+            .filter(|&i| remaining[i] > 0)
+            .max_by_key(|&i| advance(curr, i))
+            .unwrap();
+        dist += advance(curr, target);
+        remaining[target] -= 1;
+        curr = target;
+    }
     dist
 }
 
