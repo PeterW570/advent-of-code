@@ -3,51 +3,35 @@ use std::{fs, str::Chars};
 fn valid_with_instructions(chars: Chars, count: usize) -> bool {
     let mut locked: Vec<char> = chars.clone().take(count).collect();
 
-    for (idx, char) in chars.enumerate() {
-        let locked_idx = idx % count;
-        let locked_char = locked[locked_idx];
-        // println!("{}: {} | ({}: {})", idx, char, locked_idx, locked_char);
-
-        if locked_char == char {
-            continue;
-        } else if locked_char == '?' {
-            locked[locked_idx] = char;
-        } else if char == '?' {
-            continue;
-        } else {
-            return false;
+    chars.enumerate().all(|(idx, c)| {
+        let slot = &mut locked[idx % count];
+        match (*slot, c) {
+            (a, b) if a == b => true,
+            ('?', _) => {
+                *slot = c;
+                true
+            }
+            (_, '?') => true,
+            _ => false,
         }
-    }
+    })
+}
 
-    true
+fn min_instructions(chars: Chars) -> usize {
+    (1..)
+        .find(|&n| valid_with_instructions(chars.clone(), n))
+        .unwrap()
 }
 
 fn part1(input: &str) -> usize {
-    let mut total = 0;
-
-    for line in input.lines() {
-        let mut instructions_required = 1;
-        while !valid_with_instructions(line.chars(), instructions_required) {
-            instructions_required += 1;
-        }
-
-        total += instructions_required;
-    }
-
-    total
+    input
+        .lines()
+        .map(|line| min_instructions(line.chars()))
+        .sum()
 }
 
 fn part2(input: &str) -> usize {
-    let mut total = 0;
-
-    let mut instructions_required = 1;
-    while !valid_with_instructions(input.replace("\n", "").chars(), instructions_required) {
-        instructions_required += 1;
-    }
-
-    total += instructions_required;
-
-    total
+    min_instructions(input.replace("\n", "").chars())
 }
 
 fn main() {
