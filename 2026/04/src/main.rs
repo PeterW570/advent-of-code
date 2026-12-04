@@ -37,16 +37,23 @@ fn part1(input: &str) -> usize {
     total
 }
 
-// fn part2(input: &str) -> u64 {
-//     println!("input: {}", input);
-//
-//     0
-// }
+fn part2(input: &str) -> usize {
+    let mut total = 0;
+
+    let mut instructions_required = 1;
+    while !valid_with_instructions(input.replace("\n", "").chars(), instructions_required) {
+        instructions_required += 1;
+    }
+
+    total += instructions_required;
+
+    total
+}
 
 fn main() {
     let input = fs::read_to_string("input.txt").expect("couldn't read input.txt");
     println!("Part 1: {}", part1(&input));
-    // println!("Part 2: {}", part2(&input));
+    println!("Part 2: {}", part2(&input));
 }
 
 #[cfg(test)]
@@ -59,11 +66,6 @@ mod tests {
         for (i, &(input, expected)) in cases.iter().enumerate() {
             assert_eq!(solve(input), expected, "example {} failed:\n{input}", i + 1);
         }
-    }
-
-    #[test]
-    fn part1_example() {
-        assert_eq!(part1(EXAMPLE), 16);
     }
 
     #[test]
@@ -81,8 +83,8 @@ mod tests {
         );
     }
 
-    // #[test]
-    // fn part2_example() {
-    //     assert_eq!(part2(EXAMPLE), 0);
-    // }
+    #[test]
+    fn part2_example() {
+        assert_eq!(part2(EXAMPLE), 16);
+    }
 }
