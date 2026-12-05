@@ -1,157 +1,86 @@
-use std::{collections::HashSet, fs};
+use std::{collections::HashSet, fs, str::FromStr};
 
-trait Button {
-    fn apply(&self, current_value: u64) -> u64;
+enum Button {
+    Number(u64),
+    Multiply(u64),
+    Divide(u64),
+    Replace { from: String, to: String },
+    Octal,
+    Backspace,
 }
 
-struct NumberButton {
-    value: u64,
-}
-
-impl Button for NumberButton {
-    fn apply(&self, current_value: u64) -> u64 {
-        match current_value {
-            0 => self.value,
-            _ => current_value * 10 + self.value,
+impl Button {
+    fn apply(&self, value: u64) -> u64 {
+        match self {
+            Button::Number(n) => value * 10 + n,
+            Button::Multiply(n) => value * n,
+            Button::Divide(n) => value / n,
+            Button::Replace { from, to } => value.to_string().replace(from, to).parse().unwrap(),
+            Button::Octal => format!("{value:o}").parse().unwrap(),
+            Button::Backspace => value / 10,
         }
     }
 }
 
-struct MultiplyButton {
-    value: u64,
-}
+impl FromStr for Button {
+    type Err = String;
 
-impl Button for MultiplyButton {
-    fn apply(&self, current_value: u64) -> u64 {
-        current_value * self.value
-    }
-}
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let inner = s
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .ok_or_else(|| format!("not a button: {s}"))?;
+        let num = |n: &str| n.parse().map_err(|_| format!("bad number in {s}"));
 
-struct DivideButton {
-    value: u64,
-}
-
-impl Button for DivideButton {
-    fn apply(&self, current_value: u64) -> u64 {
-        current_value / self.value
-    }
-}
-
-struct ReplaceButton {
-    to_replace: u64,
-    replace_with: u64,
-}
-
-impl Button for ReplaceButton {
-    fn apply(&self, current_value: u64) -> u64 {
-        current_value
-            .to_string()
-            .replace(&self.to_replace.to_string(), &self.replace_with.to_string())
-            .parse()
-            .unwrap()
-    }
-}
-
-struct OctalButton {}
-
-impl Button for OctalButton {
-    fn apply(&self, current_value: u64) -> u64 {
-        format!("{:o}", current_value).parse().unwrap()
-    }
-}
-
-struct BackspaceButton {}
-
-impl Button for BackspaceButton {
-    fn apply(&self, current_value: u64) -> u64 {
-        current_value / 10
-    }
-}
-
-fn parse_input(input: &str) -> Vec<Box<dyn Button>> {
-    input
-        .split_whitespace()
-        .map(|btn| -> Box<dyn Button> {
-            let to_parse = &btn[1..btn.len() - 1];
-            if let Some(n) = to_parse.strip_prefix('*') {
-                Box::new(MultiplyButton {
-                    value: n.parse().unwrap(),
-                })
-            } else if let Some(n) = to_parse.strip_prefix('/') {
-                Box::new(DivideButton {
-                    value: n.parse().unwrap(),
-                })
-            } else if let Some((from, to)) = to_parse.split_once("->") {
-                Box::new(ReplaceButton {
-                    to_replace: from.parse().unwrap(),
-                    replace_with: to.parse().unwrap(),
-                })
-            } else if to_parse == "oct" {
-                Box::new(OctalButton {})
-            } else if to_parse == "bksp" {
-                Box::new(BackspaceButton {})
-            } else {
-                Box::new(NumberButton {
-                    value: to_parse.parse().unwrap(),
-                })
-            }
+        Ok(match inner {
+            "oct" => Button::Octal,
+            "bksp" => Button::Backspace,
+            _ if inner.starts_with('*') => Button::Multiply(num(&inner[1..])?),
+            _ if inner.starts_with('/') => Button::Divide(num(&inner[1..])?),
+            _ => match inner.split_once("->") {
+                Some((from, to)) => Button::Replace { from: from.into(), to: to.into() },
+                None => Button::Number(num(inner)?),
+            },
         })
-        .collect()
+    }
 }
 
-fn find_possible_results_with_depth(
-    buttons: &Vec<Box<dyn Button>>,
-    current_value: u64,
-    depth: usize,
-    max_depth: usize,
-    results: &mut HashSet<u64>,
-) {
-    for button in buttons {
-        let new_result = button.apply(current_value);
-
-        results.insert(new_result);
-        if depth < max_depth {
-            find_possible_results_with_depth(buttons, new_result, depth + 1, max_depth, results);
-        }
-    }
+fn parse_input(input: &str) -> Vec<Button> {
+    input.split_whitespace().map(|b| b.parse().unwrap()).collect()
 }
 
 fn part1(input: &str) -> u64 {
     let buttons = parse_input(input);
+    let mut seen = HashSet::new();
+    let mut frontier = HashSet::from([0]);
 
-    let mut possible_results: HashSet<u64> = HashSet::new();
-
-    find_possible_results_with_depth(&buttons, 0, 1, 3, &mut possible_results);
-
-    possible_results.iter().sum()
-}
-
-fn find_possible_results_with_max_magnitude(
-    buttons: &Vec<Box<dyn Button>>,
-    current_value: u64,
-    max_mag: u32,
-    results: &mut HashSet<u64>,
-) {
-    for button in buttons {
-        let new_result = button.apply(current_value);
-
-        if results.contains(&new_result) || new_result >= 10u64.pow(max_mag) {
-            continue;
-        }
-
-        results.insert(new_result);
-        find_possible_results_with_max_magnitude(buttons, new_result, max_mag, results);
+    for _ in 0..3 {
+        frontier = frontier
+            .iter()
+            .flat_map(|&v| buttons.iter().map(move |b| b.apply(v)))
+            .collect();
+        seen.extend(&frontier);
     }
+
+    seen.iter().sum()
 }
 
 fn part2(input: &str) -> u64 {
     let buttons = parse_input(input);
+    let limit = 10_000;
+    let mut seen = HashSet::new();
+    let mut stack = vec![0];
 
-    let mut possible_results: HashSet<u64> = HashSet::new();
+    while let Some(value) = stack.pop() {
+        for button in &buttons {
+            let next = button.apply(value);
+            if next < limit && seen.insert(next) {
+                stack.push(next);
+            }
+        }
+    }
 
-    find_possible_results_with_max_magnitude(&buttons, 0, 4, &mut possible_results);
-
-    possible_results.iter().sum()
+    seen.iter().sum()
 }
 
 fn main() {
