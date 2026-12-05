@@ -99,7 +99,7 @@ fn parse_input(input: &str) -> Vec<Box<dyn Button>> {
         .collect()
 }
 
-fn find_possible_results(
+fn find_possible_results_with_depth(
     buttons: &Vec<Box<dyn Button>>,
     current_value: u64,
     depth: usize,
@@ -109,10 +109,9 @@ fn find_possible_results(
     for button in buttons {
         let new_result = button.apply(current_value);
 
-        if depth == max_depth {
-            results.insert(new_result);
-        } else {
-            find_possible_results(buttons, new_result, depth + 1, max_depth, results);
+        results.insert(new_result);
+        if depth < max_depth {
+            find_possible_results_with_depth(buttons, new_result, depth + 1, max_depth, results);
         }
     }
 }
@@ -122,21 +121,43 @@ fn part1(input: &str) -> u64 {
 
     let mut possible_results: HashSet<u64> = HashSet::new();
 
-    find_possible_results(&buttons, 0, 1, 3, &mut possible_results);
+    find_possible_results_with_depth(&buttons, 0, 1, 3, &mut possible_results);
 
     possible_results.iter().sum()
 }
 
-// fn part2(input: &str) -> u64 {
-//     println!("input: {}", input);
-//
-//     0
-// }
+fn find_possible_results_with_max_magnitude(
+    buttons: &Vec<Box<dyn Button>>,
+    current_value: u64,
+    max_mag: u32,
+    results: &mut HashSet<u64>,
+) {
+    for button in buttons {
+        let new_result = button.apply(current_value);
+
+        if results.contains(&new_result) || new_result >= 10u64.pow(max_mag) {
+            continue;
+        }
+
+        results.insert(new_result);
+        find_possible_results_with_max_magnitude(buttons, new_result, max_mag, results);
+    }
+}
+
+fn part2(input: &str) -> u64 {
+    let buttons = parse_input(input);
+
+    let mut possible_results: HashSet<u64> = HashSet::new();
+
+    find_possible_results_with_max_magnitude(&buttons, 0, 4, &mut possible_results);
+
+    possible_results.iter().sum()
+}
 
 fn main() {
     let input = fs::read_to_string("input.txt").expect("couldn't read input.txt");
     println!("Part 1: {}", part1(&input));
-    // println!("Part 2: {}", part2(&input));
+    println!("Part 2: {}", part2(&input));
 }
 
 #[cfg(test)]
@@ -150,8 +171,8 @@ mod tests {
         assert_eq!(part1(EXAMPLE), 4268);
     }
 
-    // #[test]
-    // fn part2_example() {
-    //     assert_eq!(part2(EXAMPLE), 0);
-    // }
+    #[test]
+    fn part2_example() {
+        assert_eq!(part2(EXAMPLE), 35332647);
+    }
 }
